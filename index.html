@@ -127,6 +127,8 @@ dialog h2{margin:0 0 4px;font-size:18px}
       </form>
       <p class="note">Si no pones prefijo se usa +34. Puedes dejar el móvil vacío y elegir el contacto al enviar.</p>
       <ul class="list" id="p-list"></ul>
+      <p class="note" id="p-test-note" hidden>🧪 «Probar» envía a esa persona un mensaje de prueba con su nombre. El enlace muestra una persona ficticia y no afecta al sorteo.</p>
+      <p class="err" id="p-err"></p>
     </section>
 
     <section class="card">
@@ -166,13 +168,6 @@ dialog h2{margin:0 0 4px;font-size:18px}
       <option value="app">App de WhatsApp</option>
     </select>
     <p class="note">En un ordenador sin la app instalada, usa WhatsApp Web (tienes que tener la sesión iniciada en web.whatsapp.com).</p>
-    <h2 style="margin-top:18px">🧪 Probar envío</h2>
-    <p class="note" style="margin-top:0">Envía un mensaje de ejemplo para ver cómo llega. No afecta al sorteo: el enlace muestra una persona ficticia y va marcado como prueba.</p>
-    <div class="row add-row" style="margin-top:10px">
-      <input id="t-phone" placeholder="Móvil de prueba" inputmode="tel">
-      <button class="wa" id="t-send">Enviar prueba</button>
-    </div>
-    <p class="err" id="t-err"></p>
   </section>
 
   <section class="card" id="results" hidden>
@@ -359,6 +354,8 @@ $('#p-form').onsubmit = e => {
 };
 $('#p-name').oninput = e => e.target.setCustomValidity('');
 $('#p-list').onclick = e => {
+  const tid = e.target.closest('[data-test]')?.dataset.test;
+  if (tid) return sendTest(person(tid));
   const id = e.target.closest('[data-del]')?.dataset.del;
   if (!id) return;
   state.people = state.people.filter(p => p.id !== id);
@@ -447,17 +444,16 @@ function message(it, pin = state.results.pin, test = false) {
   m += `\n\n🤫 ¡No se lo digas a nadie!`;
   return m;
 }
-$('#t-send').onclick = async () => {
-  const err = m => $('#t-err').textContent = m;
+async function sendTest(p) {
+  const err = m => $('#p-err').textContent = m;
   err('');
-  const phone = normPhone($('#t-phone').value);
-  if (phone.length < 8) return err('Escribe un móvil válido.');
-  const pin = state.opts.pin ? phone.slice(-4) : null;
+  if (state.opts.pin && p.phone.length < 4) return err(`${p.name} no tiene móvil y el PIN está activado.`);
+  const pin = state.opts.pin ? p.phone.slice(-4) : null;
   const ev = state.event;
-  const token = await pack({g: 'Prueba', r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
+  const token = await pack({g: p.name, r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
   const link = (baseUrl() || location.href.split('#')[0]) + '#s=' + token;
-  window.open(waUrl(phone, message({name: 'Prueba', link}, !!pin, true)), '_blank');
-};
+  window.open(waUrl(p.phone, message({name: p.name, link}, !!pin, true)), '_blank');
+}
 
 $('#r-list').onclick = async e => {
   const btn = e.target.closest('button[data-act]');
@@ -505,9 +501,10 @@ function renderAdmin() {
 /* ---------- Render ---------- */
 function render() {
   const P = state.people;
+  $('#p-test-note').hidden = !P.length;
   $('#p-count').textContent = P.length ? `${P.length} persona${P.length > 1 ? 's' : ''}` : '';
   $('#p-list').innerHTML = P.length
-    ? P.map(p => `<li><span class="name">${esc(p.name)}</span><span class="phone">${esc(fmtPhone(p.phone))}</span><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
+    ? P.map(p => `<li><span class="name">${esc(p.name)}</span><span class="phone">${esc(fmtPhone(p.phone))}</span><button data-test="${p.id}" title="Enviar mensaje de prueba">🧪 Probar</button><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
     : '<li class="empty">Añade al menos 3 personas.</li>';
 
   const opts = '<option value="">Elige…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
