@@ -158,7 +158,15 @@ dialog h2{margin:0 0 4px;font-size:18px}
   </fieldset>
 
   <section class="card">
-    <h2>🧪 Probar envío</h2>
+    <h2>📲 Envío por WhatsApp</h2>
+    <label for="o-wa">Abrir con</label>
+    <select id="o-wa">
+      <option value="auto">Automático (WhatsApp Web en ordenador, la app en el móvil)</option>
+      <option value="web">WhatsApp Web</option>
+      <option value="app">App de WhatsApp</option>
+    </select>
+    <p class="note">En un ordenador sin la app instalada, usa WhatsApp Web (tienes que tener la sesión iniciada en web.whatsapp.com).</p>
+    <h2 style="margin-top:18px">🧪 Probar envío</h2>
     <p class="note" style="margin-top:0">Envía un mensaje de ejemplo para ver cómo llega. No afecta al sorteo: el enlace muestra una persona ficticia y va marcado como prueba.</p>
     <div class="row add-row" style="margin-top:10px">
       <input id="t-phone" placeholder="Móvil de prueba" inputmode="tel">
@@ -298,7 +306,7 @@ function initReveal(token) {
 
 /* ---------- Modo organizador ---------- */
 $('#app').hidden = false;
-const defaults = () => ({event:{name:'', date:'', budget:'', note:''}, people:[], excl:[], opts:{noRecip:true, pin:false, baseUrl:''}, results:null});
+const defaults = () => ({event:{name:'', date:'', budget:'', note:''}, people:[], excl:[], opts:{noRecip:true, pin:false, baseUrl:'', wa:'auto'}, results:null});
 let state;
 try { state = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { state = defaults(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
@@ -328,6 +336,15 @@ $('#o-norecip').checked = state.opts.noRecip;
 $('#o-pin').checked = state.opts.pin;
 $('#o-norecip').onchange = e => { state.opts.noRecip = e.target.checked; save(); };
 $('#o-pin').onchange = e => { state.opts.pin = e.target.checked; save(); };
+$('#o-wa').value = state.opts.wa || 'auto';
+$('#o-wa').onchange = e => { state.opts.wa = e.target.value; save(); };
+function waUrl(phone, text) {
+  const mode = state.opts.wa || 'auto';
+  const web = mode === 'web' || (mode === 'auto' && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+  const t = encodeURIComponent(text);
+  if (web) return `https://web.whatsapp.com/send?${phone ? 'phone=' + phone + '&' : ''}text=${t}`;
+  return `https://wa.me/${phone}?text=${t}`;
+}
 
 // Participantes
 $('#p-form').onsubmit = e => {
@@ -439,7 +456,7 @@ $('#t-send').onclick = async () => {
   const ev = state.event;
   const token = await pack({g: 'Prueba', r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
   const link = (baseUrl() || location.href.split('#')[0]) + '#s=' + token;
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message({name: 'Prueba', link}, !!pin, true))}`, '_blank');
+  window.open(waUrl(phone, message({name: 'Prueba', link}, !!pin, true)), '_blank');
 };
 
 $('#r-list').onclick = async e => {
@@ -448,7 +465,7 @@ $('#r-list').onclick = async e => {
   const it = state.results.items.find(i => i.id === btn.dataset.id);
   const text = message(it);
   if (btn.dataset.act === 'wa') {
-    window.open(`https://wa.me/${it.phone}?text=${encodeURIComponent(text)}`, '_blank');
+    window.open(waUrl(it.phone, text), '_blank');
   } else {
     try { await navigator.clipboard.writeText(text); btn.textContent = '¡Copiado!'; setTimeout(() => btn.textContent = 'Copiar', 1500); } catch { prompt('Copia el mensaje:', text); }
   }
