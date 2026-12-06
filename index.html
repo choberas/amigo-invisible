@@ -504,7 +504,7 @@ function render() {
   $('#p-test-note').hidden = !P.length;
   $('#p-count').textContent = P.length ? `${P.length} persona${P.length > 1 ? 's' : ''}` : '';
   $('#p-list').innerHTML = P.length
-    ? P.map(p => `<li><span class="name">${esc(p.name)}</span><span class="phone">${esc(fmtPhone(p.phone))}</span><button data-test="${p.id}" title="Enviar mensaje de prueba">🧪 Probar</button><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
+    ? P.map(p => `<li><span class="name">${esc(p.name)}<br><span class="phone">${esc(fmtPhone(p.phone) || 'sin móvil')}</span></span><button data-test="${p.id}" title="Enviar mensaje de prueba">🧪 Probar</button><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
     : '<li class="empty">Añade al menos 3 personas.</li>';
 
   const opts = '<option value="">Elige…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
