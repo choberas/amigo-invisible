@@ -77,15 +77,17 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0 0 4px;font-size:18px}
 .arrow{color:var(--muted);flex:none}
 /* reveal */
-#reveal{max-width:460px;margin:0 auto;padding:48px 16px;text-align:center}
-#reveal .gift{font-size:72px;line-height:1;margin-bottom:8px}
-#reveal .card{padding:26px 22px}
-#reveal .pin{font-size:28px;letter-spacing:.5em;text-align:center;max-width:180px;margin:10px auto 12px;display:block}
-#reveal .who{font-size:clamp(34px,10vw,52px);font-weight:800;color:var(--accent);margin:6px 0 14px;letter-spacing:-.02em;word-break:break-word;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
-#reveal .meta{list-style:none;padding:0;margin:16px 0 0;text-align:left;border-top:1px solid var(--line)}
-#reveal .meta li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
-#reveal .meta span:first-child{color:var(--muted)}
-#reveal .meta span:last-child{text-align:right}
+.center{max-width:460px;margin:0 auto;padding:48px 16px;text-align:center}
+.center .gift{font-size:72px;line-height:1;margin-bottom:8px}
+.center .card{padding:26px 22px}
+.center .pin{font-size:28px;letter-spacing:.5em;text-align:center;max-width:180px;margin:10px auto 12px;display:block}
+.center .who{font-size:clamp(34px,10vw,52px);font-weight:800;color:var(--accent);margin:6px 0 14px;letter-spacing:-.02em;word-break:break-word;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.center .meta{list-style:none;padding:0;margin:16px 0 0;text-align:left;border-top:1px solid var(--line)}
+.center .meta li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+.center .meta span:first-child{color:var(--muted)}
+.center .meta span:last-child{text-align:right}
+button.link{border:0;background:none;color:var(--muted);text-decoration:underline;padding:6px;margin-top:6px;font-size:14px}
+#lock input{margin-bottom:10px}
 @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 @media (max-width:560px){.grid{grid-template-columns:1fr}.add-row{flex-wrap:wrap}.add-row input{flex:1 1 140px}}
 </style>
@@ -100,6 +102,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
       <h1>Amigo Invisible</h1>
       <p>Organiza el sorteo y envía a cada uno su resultado por WhatsApp.</p>
     </div>
+    <button id="btn-lock" style="margin-left:auto" title="Bloquear el panel">🔒 Bloquear</button>
   </header>
 
   <div id="done-banner" class="banner" hidden>
@@ -193,8 +196,29 @@ dialog h2{margin:0 0 4px;font-size:18px}
   </div>
 </dialog>
 
+<!-- ================= PORTADA (sin enlace) ================= -->
+<div id="landing" class="center" hidden>
+  <div class="gift" id="land-gift">🎁</div>
+  <h1>Amigo Invisible</h1>
+  <div class="card" style="margin-top:22px"><p style="margin:0">Para ver a quién te toca regalar, abre el enlace que te llegó por WhatsApp.</p></div>
+</div>
+
+<!-- ================= ACCESO ORGANIZADOR ================= -->
+<div id="lock" class="center" hidden>
+  <div class="gift">🔒</div>
+  <h1>Organizador</h1>
+  <div class="card" style="margin-top:22px">
+    <p id="lk-msg" style="margin-top:0"></p>
+    <input id="lk-pass" type="password" autocomplete="current-password" placeholder="Contraseña">
+    <input id="lk-pass2" type="password" autocomplete="new-password" placeholder="Repite la contraseña" hidden>
+    <button class="primary big" id="lk-ok">Entrar</button>
+    <p class="err" id="lk-err"></p>
+    <button class="link" id="lk-forgot" hidden>He olvidado la contraseña</button>
+  </div>
+</div>
+
 <!-- ================= MODO PARTICIPANTE ================= -->
-<div id="reveal" hidden>
+<div id="reveal" class="center" hidden>
   <div class="gift">🎁</div>
   <h1 id="rv-event">Amigo Invisible</h1>
   <p class="note" id="rv-sub" style="margin-bottom:22px"></p>
@@ -299,243 +323,314 @@ function initReveal(token) {
   $('#rv-pin-in').focus();
 }
 
-/* ---------- Modo organizador ---------- */
-$('#app').hidden = false;
-const defaults = () => ({event:{name:'', date:'', budget:'', note:''}, people:[], excl:[], opts:{noRecip:true, pin:false, baseUrl:'', wa:'auto'}, results:null});
-let state;
-try { state = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { state = defaults(); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
-const forced = new Map(); // solo en memoria: giverId -> receiverId
-const person = id => state.people.find(p => p.id === id);
-
-function normPhone(raw) {
-  let s = String(raw || '').trim();
-  if (!s) return '';
-  const intl = s.startsWith('+') || s.startsWith('00');
-  let d = s.replace(/\D/g, '');
-  if (s.startsWith('00')) d = d.slice(2);
-  if (!intl && d.length === 9) d = '34' + d;
-  return d;
+/* ---------- Portada y acceso del organizador ---------- */
+const VKEY = 'amigo-invisible-v2'; // datos cifrados con la contraseña del organizador
+const readLS = k => { try { return localStorage.getItem(k); } catch { return null; } };
+window.addEventListener('hashchange', () => location.reload());
+if (location.hash !== '#admin') {
+  $('#landing').hidden = false;
+  let lt = [];
+  $('#land-gift').onclick = () => { const n = Date.now(); lt = lt.filter(t => n - t < 2000).concat(n); if (lt.length >= 5) location.hash = '#admin'; };
+  return;
 }
-const fmtPhone = d => d ? '+' + d.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4') : '';
-const baseUrl = () => state.opts.baseUrl.trim() || (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
+initLock();
 
-// Evento
-const bindField = (sel, get, set) => { const el = $(sel); el.value = get(); el.addEventListener('input', () => { set(el.value); save(); render(); }); };
-bindField('#ev-name', () => state.event.name, v => state.event.name = v);
-bindField('#ev-date', () => state.event.date, v => state.event.date = v);
-bindField('#ev-budget', () => state.event.budget, v => state.event.budget = v);
-bindField('#ev-note', () => state.event.note, v => state.event.note = v);
-bindField('#o-url', () => state.opts.baseUrl, v => state.opts.baseUrl = v);
-$('#o-norecip').checked = state.opts.noRecip;
-$('#o-pin').checked = state.opts.pin;
-$('#o-norecip').onchange = e => { state.opts.noRecip = e.target.checked; save(); };
-$('#o-pin').onchange = e => { state.opts.pin = e.target.checked; save(); };
-$('#o-wa').value = state.opts.wa || 'auto';
-$('#o-wa').onchange = e => { state.opts.wa = e.target.value; save(); };
-function waUrl(phone, text) {
-  const mode = state.opts.wa || 'auto';
-  const web = mode === 'web' || (mode === 'auto' && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
-  const t = encodeURIComponent(text);
-  if (web) return `https://web.whatsapp.com/send?${phone ? 'phone=' + phone + '&' : ''}text=${t}`;
-  return `https://wa.me/${phone}?text=${t}`;
-}
-
-// Participantes
-$('#p-form').onsubmit = e => {
-  e.preventDefault();
-  const name = $('#p-name').value.trim();
-  if (!name) return;
-  if (state.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { $('#p-name').setCustomValidity('Ya existe'); $('#p-name').reportValidity(); return; }
-  state.people.push({id: uid(), name, phone: normPhone($('#p-phone').value)});
-  $('#p-name').value = $('#p-phone').value = '';
-  $('#p-name').focus();
-  save(); render();
-};
-$('#p-name').oninput = e => e.target.setCustomValidity('');
-$('#p-list').onclick = e => {
-  const tid = e.target.closest('[data-test]')?.dataset.test;
-  if (tid) return sendTest(person(tid));
-  const id = e.target.closest('[data-del]')?.dataset.del;
-  if (!id) return;
-  state.people = state.people.filter(p => p.id !== id);
-  state.excl = state.excl.filter(x => x.a !== id && x.b !== id);
-  for (const [g, r] of forced) if (g === id || r === id) forced.delete(g);
-  save(); render();
-};
-
-// Exclusiones
-$('#x-add').onclick = () => {
-  const a = $('#x-a').value, b = $('#x-b').value;
-  if (!a || !b || a === b) return;
-  const add = (a, b) => { if (!state.excl.some(x => x.a === a && x.b === b)) state.excl.push({a, b}); };
-  add(a, b); if ($('#x-both').checked) add(b, a);
-  save(); render();
-};
-$('#x-list').onclick = e => {
-  const i = e.target.closest('[data-x]')?.dataset.x;
-  if (i == null) return;
-  const [a, b] = i.split('>');
-  state.excl = state.excl.filter(x => !(x.a === a && x.b === b));
-  if (e.target.closest('[data-both]')) state.excl = state.excl.filter(x => !(x.a === b && x.b === a));
-  save(); render();
-};
-
-// Sorteo
-function draw() {
-  const ids = state.people.map(p => p.id);
-  const ex = new Set(state.excl.map(x => x.a + '>' + x.b));
-  const res = {};
-  for (const [g, r] of forced) if (ids.includes(g) && ids.includes(r)) res[g] = r;
-  const avail = new Set(ids.filter(id => !Object.values(res).includes(id)));
-  const givers = shuffle(ids.filter(id => !(id in res)));
-  const ok = (g, r) => r !== g && !ex.has(g + '>' + r) && !(state.opts.noRecip && res[r] === g);
-  let steps = 0;
-  const bt = i => {
-    if (i === givers.length) return true;
-    if (++steps > 300000) return false;
-    const g = givers[i];
-    for (const r of shuffle([...avail])) {
-      if (!ok(g, r)) continue;
-      res[g] = r; avail.delete(r);
-      if (bt(i + 1)) return true;
-      delete res[g]; avail.add(r);
+function initLock() {
+  $('#lock').hidden = false;
+  const stored = readLS(VKEY);
+  const creating = !stored;
+  $('#lk-msg').textContent = creating
+    ? 'Crea una contraseña de organizador. Con ella se cifran los datos del sorteo guardados en este navegador.'
+    : 'Introduce tu contraseña de organizador.';
+  $('#lk-pass2').hidden = !creating;
+  $('#lk-forgot').hidden = creating;
+  $('#lk-ok').textContent = creating ? 'Crear y entrar' : 'Entrar';
+  const err = m => $('#lk-err').textContent = m;
+  const go = async () => {
+    err('');
+    const pass = $('#lk-pass').value;
+    if (creating) {
+      if (pass.length < 4) return err('Usa al menos 4 caracteres.');
+      if (pass !== $('#lk-pass2').value) return err('Las contraseñas no coinciden.');
     }
-    return false;
+    $('#lk-ok').disabled = true;
+    let salt, key, initial = null;
+    try {
+      if (creating) {
+        salt = crypto.getRandomValues(new Uint8Array(16));
+        key = await deriveKey(pass, salt);
+        try { initial = JSON.parse(readLS(KEY)); } catch {} // datos sin cifrar de la versión anterior
+      } else {
+        const {s, d} = JSON.parse(stored);
+        salt = unb64u(s);
+        key = await deriveKey(pass, salt);
+        const bytes = unb64u(d);
+        initial = JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(0, 12)}, key, bytes.slice(12))));
+      }
+    } catch { $('#lk-ok').disabled = false; return err('Contraseña incorrecta.'); }
+    startAdmin(initial, key, salt);
   };
-  return bt(0) ? res : null;
+  $('#lk-ok').onclick = go;
+  ['#lk-pass', '#lk-pass2'].forEach(sel => $(sel).onkeydown = e => { if (e.key === 'Enter') go(); });
+  $('#lk-forgot').onclick = () => {
+    if (!confirm('Sin la contraseña no se pueden recuperar los datos guardados. ¿Borrar todo y empezar de cero?')) return;
+    try { localStorage.removeItem(VKEY); localStorage.removeItem(KEY); } catch {}
+    location.reload();
+  };
+  $('#lk-pass').focus();
 }
 
-$('#btn-draw').onclick = async () => {
-  const err = m => $('#draw-err').textContent = m;
-  err('');
-  if (state.people.length < 3) return err('Hacen falta al menos 3 participantes.');
-  if (!state.event.date) return err('Elige la fecha del intercambio.');
-  if (state.opts.pin && state.people.some(p => p.phone.length < 4)) return err('Para usar PIN todos necesitan móvil.');
-  const res = draw();
-  if (!res) return err('No hay ninguna combinación posible con estas exclusiones. Quita alguna e inténtalo de nuevo.');
-  $('#btn-draw').disabled = true;
-  const base = baseUrl() || location.href.split('#')[0];
-  const items = [];
-  for (const p of shuffle(state.people)) {
-    const payload = {g: p.name, r: person(res[p.id]).name, e: state.event.name, d: state.event.date, b: state.event.budget, n: state.event.note};
-    const token = await pack(payload, state.opts.pin ? p.phone.slice(-4) : null);
-    items.push({id: p.id, name: p.name, phone: p.phone, link: base + '#s=' + token, sent: false});
+/* ---------- Modo organizador ---------- */
+function startAdmin(initial, key, salt) {
+  $('#lock').hidden = true;
+  $('#app').hidden = false;
+  const defaults = () => ({event:{name:'', date:'', budget:'', note:''}, people:[], excl:[], opts:{noRecip:true, pin:false, baseUrl:'', wa:'auto'}, results:null});
+  let state = Object.assign(defaults(), initial || {});
+  let saving = Promise.resolve();
+  const save = () => {
+    const snap = te.encode(JSON.stringify(state));
+    saving = saving.then(async () => {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, snap));
+      const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+      localStorage.setItem(VKEY, JSON.stringify({s: b64u(salt), d: b64u(out)}));
+      localStorage.removeItem(KEY);
+    }).catch(() => {});
+  };
+  save();
+  $('#btn-lock').onclick = () => saving.then(() => location.reload());
+  const forced = new Map(); // solo en memoria: giverId -> receiverId
+  const person = id => state.people.find(p => p.id === id);
+
+  function normPhone(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    const intl = s.startsWith('+') || s.startsWith('00');
+    let d = s.replace(/\D/g, '');
+    if (s.startsWith('00')) d = d.slice(2);
+    if (!intl && d.length === 9) d = '34' + d;
+    return d;
   }
-  items.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  forced.clear();
-  state.results = {at: Date.now(), pin: state.opts.pin, items};
-  save(); render();
-  $('#btn-draw').disabled = false;
-  $('#results').scrollIntoView({behavior:'smooth'});
-};
+  const fmtPhone = d => d ? '+' + d.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4') : '';
+  const baseUrl = () => state.opts.baseUrl.trim() || (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
 
-$('#btn-reset').onclick = () => {
-  if (state.results.items.some(i => i.sent) && !confirm('Ya has enviado algunos resultados. Si repites el sorteo, esos enlaces dejarán de corresponder. ¿Continuar?')) return;
-  state.results = null; save(); render();
-};
-
-function message(it, pin = state.results.pin, test = false) {
-  const ev = state.event;
-  let m = (test ? '🧪 *MENSAJE DE PRUEBA*\n\n' : '') + `🎁 ¡Hola ${it.name}! Ya está hecho el sorteo del Amigo Invisible${ev.name ? ' «' + ev.name + '»' : ''}`;
-  if (ev.date) m += ` para el ${fmtDate(ev.date)}`;
-  m += `.\n\nDescubre a quién te toca regalar aquí:\n${it.link}`;
-  if (pin) m += `\n\n🔐 Tu PIN son los 4 últimos dígitos de tu móvil.`;
-  m += `\n\n🤫 ¡No se lo digas a nadie!`;
-  return m;
-}
-async function sendTest(p) {
-  const err = m => $('#p-err').textContent = m;
-  err('');
-  if (state.opts.pin && p.phone.length < 4) return err(`${p.name} no tiene móvil y el PIN está activado.`);
-  const pin = state.opts.pin ? p.phone.slice(-4) : null;
-  const ev = state.event;
-  const token = await pack({g: p.name, r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
-  const link = (baseUrl() || location.href.split('#')[0]) + '#s=' + token;
-  window.open(waUrl(p.phone, message({name: p.name, link}, !!pin, true)), '_blank');
-}
-
-$('#r-list').onclick = async e => {
-  const btn = e.target.closest('button[data-act]');
-  if (!btn) return;
-  const it = state.results.items.find(i => i.id === btn.dataset.id);
-  const text = message(it);
-  if (btn.dataset.act === 'wa') {
-    window.open(waUrl(it.phone, text), '_blank');
-  } else {
-    try { await navigator.clipboard.writeText(text); btn.textContent = '¡Copiado!'; setTimeout(() => btn.textContent = 'Copiar', 1500); } catch { prompt('Copia el mensaje:', text); }
+  // Evento
+  const bindField = (sel, get, set) => { const el = $(sel); el.value = get(); el.addEventListener('input', () => { set(el.value); save(); render(); }); };
+  bindField('#ev-name', () => state.event.name, v => state.event.name = v);
+  bindField('#ev-date', () => state.event.date, v => state.event.date = v);
+  bindField('#ev-budget', () => state.event.budget, v => state.event.budget = v);
+  bindField('#ev-note', () => state.event.note, v => state.event.note = v);
+  bindField('#o-url', () => state.opts.baseUrl, v => state.opts.baseUrl = v);
+  $('#o-norecip').checked = state.opts.noRecip;
+  $('#o-pin').checked = state.opts.pin;
+  $('#o-norecip').onchange = e => { state.opts.noRecip = e.target.checked; save(); };
+  $('#o-pin').onchange = e => { state.opts.pin = e.target.checked; save(); };
+  $('#o-wa').value = state.opts.wa || 'auto';
+  $('#o-wa').onchange = e => { state.opts.wa = e.target.value; save(); };
+  function waUrl(phone, text) {
+    const mode = state.opts.wa || 'auto';
+    const web = mode === 'web' || (mode === 'auto' && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+    const t = encodeURIComponent(text);
+    if (web) return `https://web.whatsapp.com/send?${phone ? 'phone=' + phone + '&' : ''}text=${t}`;
+    return `https://wa.me/${phone}?text=${t}`;
   }
-  it.sent = true; save(); render();
-};
 
-/* ---------- Panel oculto ---------- */
-let taps = [];
-$('#logo').addEventListener('click', () => {
-  const now = Date.now();
-  taps = taps.filter(t => now - t < 2000).concat(now);
-  if (taps.length >= 5) { taps = []; openAdmin(); }
-});
-document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'y') { e.preventDefault(); openAdmin(); } });
-function openAdmin() { $('#f-err').textContent = ''; renderAdmin(); $('#adm').showModal(); }
-$('#f-close').onclick = () => $('#adm').close();
-$('#f-clear').onclick = () => { forced.clear(); renderAdmin(); };
-$('#f-add').onclick = () => {
-  const g = $('#f-g').value, r = $('#f-r').value, err = $('#f-err');
-  err.textContent = '';
-  if (!g || !r) return;
-  if (g === r) return err.textContent = 'Nadie puede regalarse a sí mismo.';
-  if (forced.has(g)) return err.textContent = `${person(g).name} ya tiene una asignación fija.`;
-  if ([...forced.values()].includes(r)) return err.textContent = `${person(r).name} ya lo recibe otra persona.`;
-  forced.set(g, r); renderAdmin();
-};
-$('#f-list').onclick = e => { const g = e.target.closest('[data-f]')?.dataset.f; if (g) { forced.delete(g); renderAdmin(); } };
-function renderAdmin() {
-  const opts = '<option value="">—</option>' + state.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  $('#f-g').innerHTML = opts; $('#f-r').innerHTML = opts;
-  $('#f-list').innerHTML = forced.size
-    ? [...forced].map(([g, r]) => `<li><span class="name">${esc(person(g).name)} <span class="arrow">→</span> ${esc(person(r).name)}</span><button class="icon" data-f="${g}" aria-label="Quitar">✕</button></li>`).join('')
-    : '<li class="empty">Ninguna. El próximo sorteo será totalmente aleatorio.</li>';
-  if (state.results) $('#f-err').textContent = 'Ya hay un sorteo hecho: pulsa «Nuevo sorteo» para que se apliquen.';
-}
+  // Participantes
+  $('#p-form').onsubmit = e => {
+    e.preventDefault();
+    const name = $('#p-name').value.trim();
+    if (!name) return;
+    if (state.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { $('#p-name').setCustomValidity('Ya existe'); $('#p-name').reportValidity(); return; }
+    state.people.push({id: uid(), name, phone: normPhone($('#p-phone').value)});
+    $('#p-name').value = $('#p-phone').value = '';
+    $('#p-name').focus();
+    save(); render();
+  };
+  $('#p-name').oninput = e => e.target.setCustomValidity('');
+  $('#p-list').onclick = e => {
+    const tid = e.target.closest('[data-test]')?.dataset.test;
+    if (tid) return sendTest(person(tid));
+    const id = e.target.closest('[data-del]')?.dataset.del;
+    if (!id) return;
+    state.people = state.people.filter(p => p.id !== id);
+    state.excl = state.excl.filter(x => x.a !== id && x.b !== id);
+    for (const [g, r] of forced) if (g === id || r === id) forced.delete(g);
+    save(); render();
+  };
 
-/* ---------- Render ---------- */
-function render() {
-  const P = state.people;
-  $('#p-test-note').hidden = !P.length;
-  $('#p-count').textContent = P.length ? `${P.length} persona${P.length > 1 ? 's' : ''}` : '';
-  $('#p-list').innerHTML = P.length
-    ? P.map(p => `<li><span class="name">${esc(p.name)}<br><span class="phone">${esc(fmtPhone(p.phone) || 'sin móvil')}</span></span><button data-test="${p.id}" title="Enviar mensaje de prueba">🧪 Probar</button><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
-    : '<li class="empty">Añade al menos 3 personas.</li>';
+  // Exclusiones
+  $('#x-add').onclick = () => {
+    const a = $('#x-a').value, b = $('#x-b').value;
+    if (!a || !b || a === b) return;
+    const add = (a, b) => { if (!state.excl.some(x => x.a === a && x.b === b)) state.excl.push({a, b}); };
+    add(a, b); if ($('#x-both').checked) add(b, a);
+    save(); render();
+  };
+  $('#x-list').onclick = e => {
+    const i = e.target.closest('[data-x]')?.dataset.x;
+    if (i == null) return;
+    const [a, b] = i.split('>');
+    state.excl = state.excl.filter(x => !(x.a === a && x.b === b));
+    if (e.target.closest('[data-both]')) state.excl = state.excl.filter(x => !(x.a === b && x.b === a));
+    save(); render();
+  };
 
-  const opts = '<option value="">Elige…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  const [xa, xb] = [$('#x-a').value, $('#x-b').value];
-  $('#x-a').innerHTML = opts; $('#x-b').innerHTML = opts;
-  $('#x-a').value = person(xa) ? xa : ''; $('#x-b').value = person(xb) ? xb : '';
-
-  const seen = new Set();
-  $('#x-list').innerHTML = state.excl.map(x => {
-    if (seen.has(x.a + '>' + x.b)) return '';
-    const both = state.excl.some(y => y.a === x.b && y.b === x.a);
-    if (both) seen.add(x.b + '>' + x.a);
-    return `<span class="chip">${esc(person(x.a).name)} ${both ? '↔' : '→'} ${esc(person(x.b).name)}<button data-x="${x.a}>${x.b}" ${both ? 'data-both' : ''} aria-label="Quitar">✕</button></span>`;
-  }).join('');
-
-  $('#url-warn').hidden = !!baseUrl();
-
-  const R = state.results;
-  $('#setup').disabled = !!R;
-  $('#done-banner').hidden = !R;
-  $('#results').hidden = !R;
-  if (R) {
-    const sent = R.items.filter(i => i.sent).length;
-    $('#r-progress').textContent = `${sent}/${R.items.length} enviados`;
-    $('#r-list').innerHTML = R.items.map(i => `<li>
-      <span class="name">${esc(i.name)}${i.sent ? ' <span class="sent">✓ enviado</span>' : ''}<br><span class="phone">${esc(fmtPhone(i.phone) || 'sin móvil: elegirás el contacto')}</span></span>
-      <button data-act="copy" data-id="${i.id}">Copiar</button>
-      <button class="wa" data-act="wa" data-id="${i.id}">WhatsApp</button></li>`).join('');
+  // Sorteo
+  function draw() {
+    const ids = state.people.map(p => p.id);
+    const ex = new Set(state.excl.map(x => x.a + '>' + x.b));
+    const res = {};
+    for (const [g, r] of forced) if (ids.includes(g) && ids.includes(r)) res[g] = r;
+    const avail = new Set(ids.filter(id => !Object.values(res).includes(id)));
+    const givers = shuffle(ids.filter(id => !(id in res)));
+    const ok = (g, r) => r !== g && !ex.has(g + '>' + r) && !(state.opts.noRecip && res[r] === g);
+    let steps = 0;
+    const bt = i => {
+      if (i === givers.length) return true;
+      if (++steps > 300000) return false;
+      const g = givers[i];
+      for (const r of shuffle([...avail])) {
+        if (!ok(g, r)) continue;
+        res[g] = r; avail.delete(r);
+        if (bt(i + 1)) return true;
+        delete res[g]; avail.add(r);
+      }
+      return false;
+    };
+    return bt(0) ? res : null;
   }
+
+  $('#btn-draw').onclick = async () => {
+    const err = m => $('#draw-err').textContent = m;
+    err('');
+    if (state.people.length < 3) return err('Hacen falta al menos 3 participantes.');
+    if (!state.event.date) return err('Elige la fecha del intercambio.');
+    if (state.opts.pin && state.people.some(p => p.phone.length < 4)) return err('Para usar PIN todos necesitan móvil.');
+    const res = draw();
+    if (!res) return err('No hay ninguna combinación posible con estas exclusiones. Quita alguna e inténtalo de nuevo.');
+    $('#btn-draw').disabled = true;
+    const base = baseUrl() || location.href.split('#')[0];
+    const items = [];
+    for (const p of shuffle(state.people)) {
+      const payload = {g: p.name, r: person(res[p.id]).name, e: state.event.name, d: state.event.date, b: state.event.budget, n: state.event.note};
+      const token = await pack(payload, state.opts.pin ? p.phone.slice(-4) : null);
+      items.push({id: p.id, name: p.name, phone: p.phone, link: base + '#s=' + token, sent: false});
+    }
+    items.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    forced.clear();
+    state.results = {at: Date.now(), pin: state.opts.pin, items};
+    save(); render();
+    $('#btn-draw').disabled = false;
+    $('#results').scrollIntoView({behavior:'smooth'});
+  };
+
+  $('#btn-reset').onclick = () => {
+    if (state.results.items.some(i => i.sent) && !confirm('Ya has enviado algunos resultados. Si repites el sorteo, esos enlaces dejarán de corresponder. ¿Continuar?')) return;
+    state.results = null; save(); render();
+  };
+
+  function message(it, pin = state.results.pin, test = false) {
+    const ev = state.event;
+    let m = (test ? '🧪 *MENSAJE DE PRUEBA*\n\n' : '') + `🎁 ¡Hola ${it.name}! Ya está hecho el sorteo del Amigo Invisible${ev.name ? ' «' + ev.name + '»' : ''}`;
+    if (ev.date) m += ` para el ${fmtDate(ev.date)}`;
+    m += `.\n\nDescubre a quién te toca regalar aquí:\n${it.link}`;
+    if (pin) m += `\n\n🔐 Tu PIN son los 4 últimos dígitos de tu móvil.`;
+    m += `\n\n🤫 ¡No se lo digas a nadie!`;
+    return m;
+  }
+  async function sendTest(p) {
+    const err = m => $('#p-err').textContent = m;
+    err('');
+    if (state.opts.pin && p.phone.length < 4) return err(`${p.name} no tiene móvil y el PIN está activado.`);
+    const pin = state.opts.pin ? p.phone.slice(-4) : null;
+    const ev = state.event;
+    const token = await pack({g: p.name, r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
+    const link = (baseUrl() || location.href.split('#')[0]) + '#s=' + token;
+    window.open(waUrl(p.phone, message({name: p.name, link}, !!pin, true)), '_blank');
+  }
+
+  $('#r-list').onclick = async e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const it = state.results.items.find(i => i.id === btn.dataset.id);
+    const text = message(it);
+    if (btn.dataset.act === 'wa') {
+      window.open(waUrl(it.phone, text), '_blank');
+    } else {
+      try { await navigator.clipboard.writeText(text); btn.textContent = '¡Copiado!'; setTimeout(() => btn.textContent = 'Copiar', 1500); } catch { prompt('Copia el mensaje:', text); }
+    }
+    it.sent = true; save(); render();
+  };
+
+  /* ---------- Panel oculto ---------- */
+  let taps = [];
+  $('#logo').addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter(t => now - t < 2000).concat(now);
+    if (taps.length >= 5) { taps = []; openAdmin(); }
+  });
+  document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'y') { e.preventDefault(); openAdmin(); } });
+  function openAdmin() { $('#f-err').textContent = ''; renderAdmin(); $('#adm').showModal(); }
+  $('#f-close').onclick = () => $('#adm').close();
+  $('#f-clear').onclick = () => { forced.clear(); renderAdmin(); };
+  $('#f-add').onclick = () => {
+    const g = $('#f-g').value, r = $('#f-r').value, err = $('#f-err');
+    err.textContent = '';
+    if (!g || !r) return;
+    if (g === r) return err.textContent = 'Nadie puede regalarse a sí mismo.';
+    if (forced.has(g)) return err.textContent = `${person(g).name} ya tiene una asignación fija.`;
+    if ([...forced.values()].includes(r)) return err.textContent = `${person(r).name} ya lo recibe otra persona.`;
+    forced.set(g, r); renderAdmin();
+  };
+  $('#f-list').onclick = e => { const g = e.target.closest('[data-f]')?.dataset.f; if (g) { forced.delete(g); renderAdmin(); } };
+  function renderAdmin() {
+    const opts = '<option value="">—</option>' + state.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    $('#f-g').innerHTML = opts; $('#f-r').innerHTML = opts;
+    $('#f-list').innerHTML = forced.size
+      ? [...forced].map(([g, r]) => `<li><span class="name">${esc(person(g).name)} <span class="arrow">→</span> ${esc(person(r).name)}</span><button class="icon" data-f="${g}" aria-label="Quitar">✕</button></li>`).join('')
+      : '<li class="empty">Ninguna. El próximo sorteo será totalmente aleatorio.</li>';
+    if (state.results) $('#f-err').textContent = 'Ya hay un sorteo hecho: pulsa «Nuevo sorteo» para que se apliquen.';
+  }
+
+  /* ---------- Render ---------- */
+  function render() {
+    const P = state.people;
+    $('#p-test-note').hidden = !P.length;
+    $('#p-count').textContent = P.length ? `${P.length} persona${P.length > 1 ? 's' : ''}` : '';
+    $('#p-list').innerHTML = P.length
+      ? P.map(p => `<li><span class="name">${esc(p.name)}<br><span class="phone">${esc(fmtPhone(p.phone) || 'sin móvil')}</span></span><button data-test="${p.id}" title="Enviar mensaje de prueba">🧪 Probar</button><button class="icon" data-del="${p.id}" aria-label="Quitar ${esc(p.name)}">✕</button></li>`).join('')
+      : '<li class="empty">Añade al menos 3 personas.</li>';
+
+    const opts = '<option value="">Elige…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    const [xa, xb] = [$('#x-a').value, $('#x-b').value];
+    $('#x-a').innerHTML = opts; $('#x-b').innerHTML = opts;
+    $('#x-a').value = person(xa) ? xa : ''; $('#x-b').value = person(xb) ? xb : '';
+
+    const seen = new Set();
+    $('#x-list').innerHTML = state.excl.map(x => {
+      if (seen.has(x.a + '>' + x.b)) return '';
+      const both = state.excl.some(y => y.a === x.b && y.b === x.a);
+      if (both) seen.add(x.b + '>' + x.a);
+      return `<span class="chip">${esc(person(x.a).name)} ${both ? '↔' : '→'} ${esc(person(x.b).name)}<button data-x="${x.a}>${x.b}" ${both ? 'data-both' : ''} aria-label="Quitar">✕</button></span>`;
+    }).join('');
+
+    $('#url-warn').hidden = !!baseUrl();
+
+    const R = state.results;
+    $('#setup').disabled = !!R;
+    $('#done-banner').hidden = !R;
+    $('#results').hidden = !R;
+    if (R) {
+      const sent = R.items.filter(i => i.sent).length;
+      $('#r-progress').textContent = `${sent}/${R.items.length} enviados`;
+      $('#r-list').innerHTML = R.items.map(i => `<li>
+        <span class="name">${esc(i.name)}${i.sent ? ' <span class="sent">✓ enviado</span>' : ''}<br><span class="phone">${esc(fmtPhone(i.phone) || 'sin móvil: elegirás el contacto')}</span></span>
+        <button data-act="copy" data-id="${i.id}">Copiar</button>
+        <button class="wa" data-act="wa" data-id="${i.id}">WhatsApp</button></li>`).join('');
+    }
+  }
+  render();
 }
-render();
 })();
 </script>
 </body>
