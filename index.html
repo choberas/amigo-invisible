@@ -157,6 +157,16 @@ dialog h2{margin:0 0 4px;font-size:18px}
     <p class="err" id="draw-err"></p>
   </fieldset>
 
+  <section class="card">
+    <h2>🧪 Probar envío</h2>
+    <p class="note" style="margin-top:0">Envía un mensaje de ejemplo para ver cómo llega. No afecta al sorteo: el enlace muestra una persona ficticia y va marcado como prueba.</p>
+    <div class="row add-row" style="margin-top:10px">
+      <input id="t-phone" placeholder="Móvil de prueba" inputmode="tel">
+      <button class="wa" id="t-send">Enviar prueba</button>
+    </div>
+    <p class="err" id="t-err"></p>
+  </section>
+
   <section class="card" id="results" hidden>
     <h2>📨 Enviar resultados <span class="count progress" id="r-progress"></span></h2>
     <p class="note" style="margin-top:0">Cada mensaje lleva un enlace secreto. No lo abras tú, o verás el resultado.</p>
@@ -200,6 +210,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
       <p style="margin:0">Te ha tocado regalar a</p>
       <div class="who" id="rv-who"></div>
       <p class="note">🤫 Que no se entere nadie.</p>
+      <p class="warn" id="rv-test" hidden>🧪 Esto es un mensaje de prueba. El sorteo de verdad llegará en otro mensaje.</p>
       <ul class="meta" id="rv-meta"></ul>
     </div>
     <div id="rv-bad" hidden><p>Este enlace no es válido o está incompleto.</p></div>
@@ -265,6 +276,7 @@ function initReveal(token) {
       if (data.n) meta.push(['Nota', data.n]);
       $('#rv-meta').innerHTML = meta.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
       $('#rv-meta').hidden = !meta.length;
+      $('#rv-test').hidden = !data.t;
       show('#rv-result');
     };
   };
@@ -409,15 +421,27 @@ $('#btn-reset').onclick = () => {
   state.results = null; save(); render();
 };
 
-function message(it) {
+function message(it, pin = state.results.pin, test = false) {
   const ev = state.event;
-  let m = `🎁 ¡Hola ${it.name}! Ya está hecho el sorteo del Amigo Invisible${ev.name ? ' «' + ev.name + '»' : ''}`;
+  let m = (test ? '🧪 *MENSAJE DE PRUEBA*\n\n' : '') + `🎁 ¡Hola ${it.name}! Ya está hecho el sorteo del Amigo Invisible${ev.name ? ' «' + ev.name + '»' : ''}`;
   if (ev.date) m += ` para el ${fmtDate(ev.date)}`;
   m += `.\n\nDescubre a quién te toca regalar aquí:\n${it.link}`;
-  if (state.results.pin) m += `\n\n🔐 Tu PIN son los 4 últimos dígitos de tu móvil.`;
+  if (pin) m += `\n\n🔐 Tu PIN son los 4 últimos dígitos de tu móvil.`;
   m += `\n\n🤫 ¡No se lo digas a nadie!`;
   return m;
 }
+$('#t-send').onclick = async () => {
+  const err = m => $('#t-err').textContent = m;
+  err('');
+  const phone = normPhone($('#t-phone').value);
+  if (phone.length < 8) return err('Escribe un móvil válido.');
+  const pin = state.opts.pin ? phone.slice(-4) : null;
+  const ev = state.event;
+  const token = await pack({g: 'Prueba', r: 'Persona de ejemplo', e: ev.name, d: ev.date, b: ev.budget, n: ev.note, t: 1}, pin);
+  const link = (baseUrl() || location.href.split('#')[0]) + '#s=' + token;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message({name: 'Prueba', link}, !!pin, true))}`, '_blank');
+};
+
 $('#r-list').onclick = async e => {
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
